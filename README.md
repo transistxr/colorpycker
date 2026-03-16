@@ -9,11 +9,29 @@
 
 ![colorpycker](https://github.com/user-attachments/assets/9274635f-1897-4d65-83b0-0a28a7c40d19)
 
-
-**Note: Currently only works on X11 systems**
-
 # Installation
 
 ```
 pip install colorpycker
 ```
+
+## Wayland Support
+
+Colorpycker supports both X11 and Wayland. On Wayland, it uses the ScreenCast portal with PipeWire and GStreamer for screen capture.
+
+### Wayland Requirements
+
+The following system packages are required for Wayland support:
+- GStreamer 1.0
+- GStreamer plugins (base, good)
+- PipeWire with GStreamer plugin
+- PyGObject
+- dbus-python
+
+On NixOS, use the provided `shell.nix` for development.
+
+### Notes
+
+- On first run under Wayland, you will be prompted to grant screen capture permission
+- The permission is saved and won't be requested again unless revoked
+- Only the primary monitor is supported (multi-monitor support may be added later)

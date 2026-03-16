@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 
-import sys, random, os
-from PySide6 import QtWidgets, QtCore, QtGui, QtSvg
+import sys
+import os
+from PySide6 import QtWidgets, QtCore, QtGui
 from colorpycker import historywindow
+from colorpycker.capture import get_screen_capture
 
 
 class MainWidget(QtWidgets.QMainWindow):
@@ -28,20 +30,15 @@ class MainWidget(QtWidgets.QMainWindow):
         self.setAttribute(QtCore.Qt.WA_TranslucentBackground)
         self.setMouseTracking(True)
 
-        self.point = None
-        self.colorCode = "#abcdef"
-        # self.colorCode = "rgb(255, 255, 255)"
-        # self.colorCode = "cmyk(100%, 100%, 100%, 100%)"
-        # self.colorCode = "hsl(100%, 100%, 100%)"
-        self.outerBox = QtCore.QRect()
-
-        self.colorBox = QtCore.QRect()
+        self.point = QtCore.QPoint(0, 0)
+        self.color = QtGui.QColor(0, 0, 0)
+        self.colorCode = "#000000"
 
         self.outerBox = QtCore.QRect(
-            QtCore.QPoint(*random.sample(range(200), 2)), QtCore.QSize(150, 50)
+            QtCore.QPoint(100, 100), QtCore.QSize(150, 50)
         )
         self.colorBox = QtCore.QRect(
-            QtCore.QPoint(*random.sample(range(200), 2)), QtCore.QSize(40, 40)
+            QtCore.QPoint(100, 100), QtCore.QSize(40, 40)
         )
         self.label = QtWidgets.QLabel(self)
         self.label.setText(self.colorCode)
@@ -50,27 +47,54 @@ class MainWidget(QtWidgets.QMainWindow):
         font.setPointSize(13)
         font.setBold(1)
         self.label.setFont(font)
-        # self.label.setStyleSheet("background-color: white;")
 
         # Update outerBox size based on text size
         text_width = self.label.fontMetrics().boundingRect(self.label.text()).width()
-        self.outerBox.setSize(QtCore.QSize(text_width + 70, 50))  # Add padding
-        self.update()
+        self.outerBox.setSize(QtCore.QSize(text_width + 70, 50))
+
+        # Initialize screen capture
+        self._capture = get_screen_capture()
+        self._capture.frame_ready.connect(self._on_frame_ready)
+        self._capture.capture_error.connect(self._on_capture_error)
 
         self.resize(640, 480)
 
-    def paintEvent(self, event):
+    def showEvent(self, event):
+        """Start capture when window is shown."""
+        super().showEvent(event)
+        if not self._capture.start():
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Capture Error",
+                "Failed to start screen capture. The application may not work correctly.",
+            )
 
-        screen = QtWidgets.QApplication.primaryScreen()
-        pixMapp = screen.grabWindow(0)
-        self.color = pixMapp.toImage().pixelColor(self.point)
+    def closeEvent(self, event):
+        """Stop capture when window is closed."""
+        self._capture.stop()
+        super().closeEvent(event)
+
+    def _on_frame_ready(self):
+        """Handle new frame from capture backend."""
+        self._update_color()
+        self.update()
+
+    def _on_capture_error(self, error: str):
+        """Handle capture errors."""
+        print(f"Capture error: {error}")
+
+    def _update_color(self):
+        """Update the current color based on cursor position."""
+        if self.point is None:
+            return
+
+        self.color = self._capture.get_color_at(self.point)
         self.colorCode = self.color.name()
-        print(f"rgb({self.color.red()}, {self.color.green()}, {self.color.blue()})")
-        print(self.color.name())
-        self.label.setText(self.color.name())
+        self.label.setText(self.colorCode)
 
+    def paintEvent(self, event):
         super().paintEvent(event)
-        print("Painting event")
+
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.Antialiasing)
         painter.setPen(QtGui.QPen(QtCore.Qt.GlobalColor.black, 1, QtCore.Qt.SolidLine))
@@ -87,18 +111,18 @@ class MainWidget(QtWidgets.QMainWindow):
         colorBoxPainter.setBrush(QtGui.QBrush(self.color))
         colorBoxPainter.drawRoundedRect(self.colorBox, 5, 5)
 
-        self.update()
-
     def mouseMoveEvent(self, event):
+        # Use window-local position since fullscreen window starts at (0,0)
+        self.point = event.pos()
 
         self.outerBox.moveTopLeft(event.pos() + QtCore.QPoint(7, 7))
-        self.point = event.pos()
         coords = self.outerBox.getCoords()
-        print(coords)
 
         self.colorBox.moveTopLeft(QtCore.QPoint(coords[0] + 5, coords[1] + 5))
         colorBoxCoords = self.colorBox.getCoords()
         self.label.move(QtCore.QPoint(colorBoxCoords[0] + 50, colorBoxCoords[1] + 5))
+
+        self._update_color()
         self.update()
         super().mouseMoveEvent(event)
 
@@ -127,13 +151,11 @@ class MainWidget(QtWidgets.QMainWindow):
 
             color = (self.color.red(), self.color.green(), self.color.blue(), 1.0)
             rgb_values = [color] + rgb_values
-            print(rgb_values)
 
             with open(
                 os.path.join(self.root_dir, ".colorpycker_history"), "w"
             ) as history:
                 for color in rgb_values:
-                    print(str(color))
                     history.write("%s\n" % str(color))
             self.close()
             self.openHistoryWindow()

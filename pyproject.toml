@@ -9,7 +9,13 @@ readme = "README.md"
 version = "1.0.0"
 dependencies = [
     "PySide6",
-    "PyYAML"
+    "PyYAML",
+]
+
+[project.optional-dependencies]
+wayland = [
+    "PyGObject>=3.42.0",
+    "dbus-python>=1.2.18",
 ]
 
 [tool.setuptools]
